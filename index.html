@@ -1,0 +1,754 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Реклама по клеткам — 50 ₽ за клетку</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+    background: #0b1020;
+    color: #e6edf7;
+    touch-action: none;
+  }
+
+  #viewport {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 16px;
+    bottom: 136px;
+    overflow: hidden;
+    cursor: crosshair;
+  }
+
+  #grid {
+    display: grid;
+    gap: 0;
+    user-select: none;
+    position: absolute;
+    top: 0;
+    left: 0;
+    transform-origin: 0 0;
+    will-change: transform;
+  }
+  .cell {
+    background: #141b2e;
+    border: 1px solid #0b1020;
+    margin: 1px;
+    border-radius: 1px;
+    position: relative;
+    overflow: hidden;
+  }
+  .cell:hover { background: #1f2a44; }
+  .cell.selected { background: #2563eb !important; }
+  .cell.invalid { background: #7f1d1d !important; }
+  .cell.taken {
+    background: #1e3a8a;
+    cursor: default;
+  }
+
+  /* картинка внутри блока — позиционируется абсолютно поверх клеток */
+  .ad-image {
+    position: absolute;
+    pointer-events: none;
+    z-index: 1;
+    image-rendering: auto;
+  }
+
+  .scrollbar {
+    position: fixed;
+    background: #111827;
+    border: 1px solid #1f2a44;
+    z-index: 11;
+    user-select: none;
+  }
+  .scrollbar.horizontal {
+    left: 0;
+    right: 16px;
+    bottom: 120px;
+    height: 16px;
+    cursor: pointer;
+  }
+  .scrollbar.vertical {
+    top: 0;
+    right: 0;
+    bottom: 136px;
+    width: 16px;
+    cursor: pointer;
+  }
+  .thumb {
+    position: absolute;
+    background: #2563eb;
+    border-radius: 3px;
+    transition: background .15s;
+  }
+  .thumb:hover, .thumb:active { background: #3b82f6; }
+  .scrollbar.horizontal .thumb {
+    top: 2px;
+    bottom: 2px;
+    min-width: 30px;
+  }
+  .scrollbar.vertical .thumb {
+    left: 2px;
+    right: 2px;
+    min-height: 30px;
+  }
+
+  .panel {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: #111827;
+    border-top: 1px solid #1f2a44;
+    padding: 12px 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    z-index: 10;
+  }
+  .stats {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 24px;
+    flex-wrap: wrap;
+  }
+  .item {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    font-size: 14px;
+    color: #9fb0cc;
+  }
+  .item b { color: #e6edf7; font-size: 16px; }
+  .price {
+    font-size: 22px;
+    font-weight: 800;
+    color: #e6edf7;
+  }
+  .hint {
+    font-size: 12px;
+    color: #6b7a99;
+  }
+
+  .info {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    flex-wrap: wrap;
+    font-size: 13px;
+    color: #9fb0cc;
+    border-top: 1px solid #1f2a44;
+    padding-top: 8px;
+    width: 100%;
+    max-width: 900px;
+  }
+  .info a.btn {
+    display: inline-block;
+    padding: 8px 16px;
+    font-size: 13px;
+    font-weight: 700;
+    color: #fff;
+    background: #2563eb;
+    border-radius: 8px;
+    text-decoration: none;
+    transition: background .15s;
+  }
+  .info a.btn:hover { background: #1d4ed8; }
+
+  .edit-popup {
+    position: fixed;
+    background: #111827;
+    border: 1px solid #2563eb;
+    border-radius: 8px;
+    padding: 12px;
+    z-index: 100;
+    display: none;
+    box-shadow: 0 8px 24px rgba(0,0,0,.6);
+    width: 220px;
+  }
+  .edit-popup.show { display: block; }
+  .edit-popup label {
+    display: block;
+    font-size: 12px;
+    color: #9fb0cc;
+    margin-bottom: 4px;
+  }
+  .edit-popup input {
+    width: 100%;
+    padding: 6px 8px;
+    background: #0b1020;
+    border: 1px solid #1f2a44;
+    border-radius: 6px;
+    color: #e6edf7;
+    font-size: 14px;
+    margin-bottom: 8px;
+  }
+  .edit-popup input:focus { outline: none; border-color: #2563eb; }
+  .edit-popup .btns { display: flex; gap: 6px; }
+  .edit-popup button {
+    flex: 1;
+    padding: 6px;
+    border: none;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .edit-popup .ok { background: #2563eb; color: #fff; }
+  .edit-popup .cancel { background: #1f2a44; color: #9fb0cc; }
+  #size, #coords { cursor: pointer; }
+  #size:hover, #coords:hover { color: #60a5fa; }
+
+  @media (max-width: 600px) {
+    .stats { gap: 14px; }
+    .item { font-size: 12px; }
+    .item b { font-size: 14px; }
+    .price { font-size: 18px; }
+    .hint { font-size: 11px; text-align: center; }
+    .info { font-size: 12px; gap: 10px; }
+    .info a.btn { padding: 7px 14px; font-size: 12px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="viewport">
+  <div id="grid"></div>
+</div>
+
+<div class="scrollbar horizontal" id="hbar"><div class="thumb" id="hthumb"></div></div>
+<div class="scrollbar vertical" id="vbar"><div class="thumb" id="vthumb"></div></div>
+
+<div class="panel">
+  <div class="stats">
+    <div class="item"><span>Клеток:</span> <b id="count">0</b></div>
+    <div class="item"><span>Размер:</span> <b id="size" data-edit="size" title="Двойной клик — ввести размер">—</b></div>
+    <div class="item"><span>Координаты:</span> <b id="coords" data-edit="coords" title="Двойной клик — ввести координаты">—</b></div>
+    <div class="item"><span>Цена:</span> <span class="price" id="total">0 ₽</span></div>
+    <div class="hint">50 ₽ за клетку. Двигай скроллбарами снизу и справа. Выдели клетки — цена посчитается сама.</div>
+  </div>
+
+  <div class="info">
+    <span>Здесь можно разместить рекламу. Напиши, когда выберешь место и захочешь оплатить.</span>
+    <a class="btn" href="https://max.ru/u/f9LHodD0cOIL2YqUuMNTSJAFTbRHLzqQm4-r-4C0XsobkFQ-JTH4mMLhsrU" target="_blank" rel="noopener" onclick="event.stopPropagation(); return true;">В МАКС</a>
+  </div>
+</div>
+
+<div class="edit-popup" id="editPopup">
+  <label id="editLabel">Значение</label>
+  <input type="text" id="editInput" placeholder="например: 8x5 или 12,34">
+  <div class="btns">
+    <button class="ok" id="editOk">Показать</button>
+    <button class="cancel" id="editCancel">Отмена</button>
+  </div>
+</div>
+
+<script>
+// ==== НАСТРОЙКИ ====
+const COLS = 200;
+const ROWS = 120;
+const CELL = 10;
+const GAP = 1;
+const PRICE = 50;
+
+// ==== РЕКЛАМНЫЕ БЛОКИ ====
+// ВПИШИ СВОИ БЛОКИ ЗДЕСЬ:
+let blocks = [
+  { x: 0, y: 0, w: 12, h: 12, image: "img/1.png" }
+];
+
+const viewport = document.getElementById('viewport');
+const grid = document.getElementById('grid');
+const hbar = document.getElementById('hbar');
+const vbar = document.getElementById('vbar');
+const hthumb = document.getElementById('hthumb');
+const vthumb = document.getElementById('vthumb');
+
+function fitLayout() {
+  const panel = document.querySelector('.panel');
+  const panelH = panel.offsetHeight;
+  const scrollSize = 16;
+
+  hbar.style.bottom = panelH + 'px';
+  viewport.style.bottom = (panelH + scrollSize) + 'px';
+  vbar.style.bottom = (panelH + scrollSize) + 'px';
+  vbar.style.right = '0';
+  hbar.style.right = scrollSize + 'px';
+
+  updateScrollbars();
+}
+
+grid.style.gridTemplateColumns = `repeat(${COLS}, ${CELL}px)`;
+grid.style.gridAutoRows = `${CELL}px`;
+
+const cells = [];
+for (let y = 0; y < ROWS; y++) {
+  cells[y] = [];
+  for (let x = 0; x < COLS; x++) {
+    const c = document.createElement('div');
+    c.className = 'cell';
+    c.dataset.x = x;
+    c.dataset.y = y;
+    grid.appendChild(c);
+    cells[y][x] = c;
+  }
+}
+
+function isTaken(x, y) {
+  return blocks.some(b => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h);
+}
+
+// ==== ОТРИСОВКА: картинка как <img> поверх клеток ====
+function paintBlocks() {
+  // удаляем старые картинки
+  grid.querySelectorAll('.ad-image').forEach(el => el.remove());
+
+  // сбрасываем подсветку занятых клеток
+  document.querySelectorAll('.cell.taken').forEach(c => {
+    c.classList.remove('taken');
+    c.style.backgroundImage = '';
+    c.style.backgroundSize = '';
+    c.style.backgroundPosition = '';
+    c.style.backgroundRepeat = '';
+  });
+
+  if (!blocks.length) {
+    console.log('paintBlocks: массив blocks пуст');
+    return;
+  }
+
+  console.log('paintBlocks: рисуем', blocks.length, 'блоков');
+
+  blocks.forEach((b, i) => {
+    // подсветка занятых клеток (чтобы нельзя было выбрать)
+    for (let y = b.y; y < b.y + b.h; y++) {
+      for (let x = b.x; x < b.x + b.w; x++) {
+        const cell = cells[y] && cells[y][x];
+        if (cell) cell.classList.add('taken');
+      }
+    }
+
+    if (!b.image) {
+      console.warn(`Блок ${i}: нет image, только подсветка`);
+      return;
+    }
+
+    // создаём <img> и вешаем абсолютно поверх блока
+    const img = document.createElement('img');
+    img.className = 'ad-image';
+    img.src = b.image;
+    img.alt = '';
+    img.draggable = false;
+
+    // позиция: клетка b.x,b.y с учётом margin 1px у клеток
+    // каждая клетка занимает CELL px, но у неё margin 1px — визуально клетка + отступ
+    // для точного совмещения считаем шаг = CELL (margin входит в размер клетки через box-sizing)
+    const left = b.x * CELL;
+    const top = b.y * CELL;
+    const width = b.w * CELL;
+    const height = b.h * CELL;
+
+    img.style.left = left + 'px';
+    img.style.top = top + 'px';
+    img.style.width = width + 'px';
+    img.style.height = height + 'px';
+
+    img.onload = () => {
+      console.log(`Картинка загружена: ${b.image} → ${width}×${height}px, позиция ${left},${top}`);
+    };
+    img.onerror = () => {
+      console.warn(`НЕ загрузилась картинка: ${b.image}`);
+      img.remove();
+    };
+
+    // добавляем в grid (он position: absolute, картинка тоже absolute)
+    grid.appendChild(img);
+  });
+}
+
+// ==== ПОЗИЦИЯ И СКРОЛЛБАРЫ ====
+let offsetX = 0, offsetY = 0;
+
+const GRID_W = COLS * CELL;
+const GRID_H = ROWS * CELL;
+
+function applyTransform() {
+  grid.style.transform = `translate(${offsetX}px, ${offsetY}px)`;
+}
+
+function clampOffsets() {
+  const vw = viewport.clientWidth;
+  const vh = viewport.clientHeight;
+
+  if (GRID_W <= vw) offsetX = 0;
+  else offsetX = Math.min(0, Math.max(vw - GRID_W, offsetX));
+
+  if (GRID_H <= vh) offsetY = 0;
+  else offsetY = Math.min(0, Math.max(vh - GRID_H, offsetY));
+}
+
+function updateScrollbars() {
+  const vw = viewport.clientWidth;
+  const vh = viewport.clientHeight;
+
+  if (GRID_W <= vw) {
+    hbar.style.display = 'none';
+  } else {
+    hbar.style.display = 'block';
+    const trackW = hbar.clientWidth;
+    const thumbW = Math.max(30, trackW * (vw / GRID_W));
+    hthumb.style.width = thumbW + 'px';
+    const maxOffset = vw - GRID_W;
+    const progress = offsetX / maxOffset;
+    const maxThumbLeft = trackW - thumbW - 4;
+    hthumb.style.left = (2 + progress * maxThumbLeft) + 'px';
+  }
+
+  if (GRID_H <= vh) {
+    vbar.style.display = 'none';
+  } else {
+    vbar.style.display = 'block';
+    const trackH = vbar.clientHeight;
+    const thumbH = Math.max(30, trackH * (vh / GRID_H));
+    vthumb.style.height = thumbH + 'px';
+    const maxOffset = vh - GRID_H;
+    const progress = offsetY / maxOffset;
+    const maxThumbTop = trackH - thumbH - 4;
+    vthumb.style.top = (2 + progress * maxThumbTop) + 'px';
+  }
+}
+
+function refresh() {
+  clampOffsets();
+  applyTransform();
+  updateScrollbars();
+}
+
+function bindScrollbar(bar, thumb, axis) {
+  let draggingBar = false;
+  let startPos = 0;
+  let startOffset = 0;
+  let trackSize = 0;
+  let thumbSize = 0;
+
+  function onDown(e) {
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    const rect = bar.getBoundingClientRect();
+
+    if (e.target === thumb) {
+      draggingBar = true;
+      startPos = axis === 'x' ? clientX : clientY;
+      startOffset = axis === 'x' ? offsetX : offsetY;
+      trackSize = axis === 'x' ? bar.clientWidth : bar.clientHeight;
+      thumbSize = axis === 'x' ? thumb.clientWidth : thumb.clientHeight;
+    } else {
+      const pos = axis === 'x' ? clientX - rect.left : clientY - rect.top;
+      const tSize = axis === 'x' ? thumb.clientWidth : thumb.clientHeight;
+      const tTrack = axis === 'x' ? bar.clientWidth : bar.clientHeight;
+      const ratio = (pos - tSize / 2) / (tTrack - tSize);
+      const maxOffset = axis === 'x'
+        ? viewport.clientWidth - GRID_W
+        : viewport.clientHeight - GRID_H;
+      if (axis === 'x') offsetX = ratio * maxOffset;
+      else offsetY = ratio * maxOffset;
+      refresh();
+    }
+    e.preventDefault();
+    e.stopPropagation();
+  }
+
+  function onMove(e) {
+    if (!draggingBar) return;
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    const delta = (axis === 'x' ? clientX - startPos : clientY - startPos);
+    const maxThumbTravel = trackSize - thumbSize - 4;
+    const maxOffset = axis === 'x'
+      ? viewport.clientWidth - GRID_W
+      : viewport.clientHeight - GRID_H;
+    const offsetDelta = (delta / maxThumbTravel) * maxOffset;
+    if (axis === 'x') offsetX = startOffset + offsetDelta;
+    else offsetY = startOffset + offsetDelta;
+    refresh();
+    e.preventDefault();
+    e.stopPropagation();
+  }
+
+  function onUp() {
+    draggingBar = false;
+  }
+
+  bar.addEventListener('mousedown', onDown);
+  bar.addEventListener('touchstart', onDown, { passive: false });
+  window.addEventListener('mousemove', onMove);
+  window.addEventListener('touchmove', onMove, { passive: false });
+  window.addEventListener('mouseup', onUp);
+  window.addEventListener('touchend', onUp);
+}
+
+bindScrollbar(hbar, hthumb, 'x');
+bindScrollbar(vbar, vthumb, 'y');
+
+// ==== ВЫДЕЛЕНИЕ КЛЕТОК ====
+function cellFromEvent(e) {
+  const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+  const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+  const rect = viewport.getBoundingClientRect();
+  const localX = clientX - rect.left - offsetX;
+  const localY = clientY - rect.top - offsetY;
+  if (localX < 0 || localY < 0) return null;
+  const x = Math.floor(localX / CELL);
+  const y = Math.floor(localY / CELL);
+  if (x < 0 || y < 0 || x >= COLS || y >= ROWS) return null;
+  return { x, y };
+}
+
+let start = null;
+let current = null;
+let selecting = false;
+
+function rectFrom(a, b) {
+  return {
+    x: Math.min(a.x, b.x),
+    y: Math.min(a.y, b.y),
+    w: Math.abs(a.x - b.x) + 1,
+    h: Math.abs(a.y - b.y) + 1
+  };
+}
+
+function clearSelectionClasses() {
+  document.querySelectorAll('.cell.selected, .cell.invalid')
+    .forEach(c => c.classList.remove('selected', 'invalid'));
+}
+
+function clearSelection() {
+  clearSelectionClasses();
+  document.getElementById('count').textContent = '0';
+  document.getElementById('size').textContent = '—';
+  document.getElementById('coords').textContent = '—';
+  document.getElementById('total').textContent = '0 ₽';
+}
+
+function rectIsFree(r) {
+  for (let y = r.y; y < r.y + r.h; y++) {
+    for (let x = r.x; x < r.x + r.w; x++) {
+      if (isTaken(x, y)) return false;
+    }
+  }
+  return true;
+}
+
+function drawSelection(r, valid) {
+  clearSelectionClasses();
+  for (let y = r.y; y < r.y + r.h; y++) {
+    for (let x = r.x; x < r.x + r.w; x++) {
+      if (cells[y] && cells[y][x]) {
+        cells[y][x].classList.add(valid ? 'selected' : 'invalid');
+      }
+    }
+  }
+}
+
+function updatePanel(r, valid) {
+  const count = r.w * r.h;
+  document.getElementById('count').textContent = count;
+  document.getElementById('size').textContent = `${r.w} × ${r.h}`;
+  document.getElementById('coords').textContent = `X: ${r.x}, Y: ${r.y}`;
+  document.getElementById('total').textContent = (count * PRICE) + ' ₽';
+}
+
+viewport.addEventListener('mousedown', e => {
+  if (e.button !== 0) return;
+  const c = cellFromEvent(e);
+  if (!c) return;
+  selecting = true;
+  start = c;
+  current = c;
+  const r = rectFrom(start, current);
+  drawSelection(r, true);
+  updatePanel(r, true);
+  e.preventDefault();
+});
+
+viewport.addEventListener('mousemove', e => {
+  if (!selecting || !start) return;
+  const c = cellFromEvent(e);
+  if (!c) return;
+  current = c;
+  const r = rectFrom(start, current);
+  const valid = rectIsFree(r);
+  drawSelection(r, valid);
+  updatePanel(r, valid);
+});
+
+window.addEventListener('mouseup', () => {
+  if (!selecting) return;
+  selecting = false;
+  const r = rectFrom(start, current);
+  const valid = rectIsFree(r);
+  if (!valid) clearSelection();
+  start = null;
+  current = null;
+});
+
+viewport.addEventListener('touchstart', e => {
+  if (e.touches.length !== 1) return;
+  const c = cellFromEvent(e);
+  if (!c) return;
+  selecting = true;
+  start = c;
+  current = c;
+  const r = rectFrom(start, current);
+  drawSelection(r, true);
+  updatePanel(r, true);
+  e.preventDefault();
+}, { passive: false });
+
+viewport.addEventListener('touchmove', e => {
+  if (!selecting || !start) return;
+  const c = cellFromEvent(e);
+  if (!c) return;
+  current = c;
+  const r = rectFrom(start, current);
+  const valid = rectIsFree(r);
+  drawSelection(r, valid);
+  updatePanel(r, valid);
+  e.preventDefault();
+}, { passive: false });
+
+viewport.addEventListener('touchend', () => {
+  if (!selecting) return;
+  selecting = false;
+  const r = rectFrom(start, current);
+  const valid = rectIsFree(r);
+  if (!valid) clearSelection();
+  start = null;
+  current = null;
+});
+
+// ==== РЕДАКТОР КООРДИНАТ / РАЗМЕРА ====
+const editPopup = document.getElementById('editPopup');
+const editInput = document.getElementById('editInput');
+const editLabel = document.getElementById('editLabel');
+let editMode = null;
+
+function openEdit(mode, anchor) {
+  editMode = mode;
+  const rect = anchor.getBoundingClientRect();
+  editPopup.style.left = Math.min(rect.left, window.innerWidth - 240) + 'px';
+  editPopup.style.top = Math.max(10, rect.top - 120) + 'px';
+  editLabel.textContent = mode === 'size' ? 'Размер (ширина×высота)' : 'Координаты (X, Y)';
+  editInput.value = '';
+  editInput.placeholder = mode === 'size' ? 'например: 8x5' : 'например: 12,34';
+  editPopup.classList.add('show');
+  editInput.focus();
+}
+
+function closeEdit() {
+  editPopup.classList.remove('show');
+  editMode = null;
+}
+
+document.getElementById('size').addEventListener('dblclick', e => openEdit('size', e.target));
+document.getElementById('coords').addEventListener('dblclick', e => openEdit('coords', e.target));
+
+document.getElementById('editCancel').addEventListener('click', closeEdit);
+
+document.getElementById('editOk').addEventListener('click', () => {
+  const val = editInput.value.trim();
+  if (!val) { closeEdit(); return; }
+
+  let r = null;
+
+  if (editMode === 'size') {
+    const m = val.match(/(\d+)\s*[x×х\s]\s*(\d+)/i);
+    if (!m) { alert('Формат: ширина×высота, например 8x5'); return; }
+    const w = parseInt(m[1]), h = parseInt(m[2]);
+    const cur = document.getElementById('coords').textContent;
+    const cm = cur.match(/X:\s*(\d+),\s*Y:\s*(\d+)/);
+    const x = cm ? parseInt(cm[1]) : 0;
+    const y = cm ? parseInt(cm[2]) : 0;
+    r = { x, y, w, h };
+  } else {
+    const m = val.match(/(\d+)\s*[,;\s]\s*(\d+)/);
+    if (!m) { alert('Формат: X,Y, например 12,34'); return; }
+    const x = parseInt(m[1]), y = parseInt(m[2]);
+    const cur = document.getElementById('size').textContent;
+    const sm = cur.match(/(\d+)\s*[×x]\s*(\d+)/);
+    const w = sm ? parseInt(sm[1]) : 1;
+    const h = sm ? parseInt(sm[2]) : 1;
+    r = { x, y, w, h };
+  }
+
+  if (r.x < 0 || r.y < 0 || r.x + r.w > COLS || r.y + r.h > ROWS) {
+    alert('Выход за границы сетки');
+    return;
+  }
+  if (!rectIsFree(r)) {
+    alert('Эта область уже занята');
+    return;
+  }
+
+  start = { x: r.x, y: r.y };
+  current = { x: r.x + r.w - 1, y: r.y + r.h - 1 };
+  drawSelection(r, true);
+  updatePanel(r, true);
+
+  scrollToCell(r.x, r.y);
+  closeEdit();
+});
+
+function scrollToCell(x, y) {
+  const vw = viewport.clientWidth;
+  const vh = viewport.clientHeight;
+  const targetX = -(x * CELL) + vw / 2;
+  const targetY = -(y * CELL) + vh / 2;
+  offsetX = targetX;
+  offsetY = targetY;
+  refresh();
+}
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeEdit();
+  if (e.key === 'Enter' && editPopup.classList.contains('show')) {
+    document.getElementById('editOk').click();
+  }
+});
+
+// ==== ИНИЦИАЛИЗАЦИЯ ====
+function initPosition() {
+  offsetX = 0;
+  offsetY = 0;
+  refresh();
+}
+
+window.addEventListener('load', () => {
+  fitLayout();
+  initPosition();
+  // принудительная перерисовка после загрузки (на случай, если картинки грузились медленно)
+  setTimeout(paintBlocks, 100);
+  setTimeout(paintBlocks, 1000);
+});
+window.addEventListener('resize', () => {
+  fitLayout();
+  refresh();
+});
+
+fitLayout();
+initPosition();
+paintBlocks();  // первый вызов сразу
+</script>
+</body>
+</html>
